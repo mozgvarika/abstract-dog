@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abstract Dog Web Test</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet studio turntable, the dog is the only loud thing
+   IDEA: a product shot on a seamless backdrop you can walk around
+   PICTURE: the live 3D dog, full window
+   COLOUR and TYPE: warm grey sweep, white plastic, orange accent from the dog; Space Grotesk + Inter
+   LAYOUT: canvas fills the window, a slim caption top-left, controls bottom-centre */
+:root{color-scheme:light dark;--bg:light-dark(#d9d6d1,#1b1b1d);--ink:light-dark(#17171a,#efede9);--mute:light-dark(#5e5b57,#a19d97);--acc:#e2661c;--chip:light-dark(rgba(255,255,255,.72),rgba(30,30,33,.72))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#stage canvas:active{cursor:grabbing}
+.cap{position:fixed;top:max(16px,2.5vw);left:max(16px,2.5vw);max-width:min(420px,80vw);pointer-events:none}
+.cap h1{font:700 clamp(26px,3.4vw,40px)/1.05 "Space Grotesk",system-ui,sans-serif;margin:0 0 6px;text-wrap:balance}
+.cap p{margin:0;color:var(--mute);font-size:14px}
+.bar{position:fixed;left:50%;bottom:max(16px,2.5vw);transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;background:var(--chip);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:8px;border-radius:999px;max-width:calc(100vw - 24px)}
+.bar button{font:500 14px Inter,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:0;background:transparent;color:var(--ink);cursor:pointer}
+.bar button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.bar button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.bar .sp{display:flex;align-items:center;gap:8px;padding:0 10px;font-size:14px;color:var(--mute)}
+.bar input{accent-color:var(--acc);width:110px}
+#load{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;transition:opacity .4s}
+#load div{width:min(260px,60vw)}
+#load span{display:block;font-size:13px;color:var(--mute);margin-bottom:8px}
+#load i{display:block;height:3px;background:color-mix(in srgb,var(--ink) 15%,transparent);border-radius:3px;overflow:hidden}
+#load b{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+#err{position:fixed;inset:auto 16px 90px;text-align:center;color:#c0392b;font-size:14px}
+@media(max-width:600px){.bar .sp{display:none}}
+@media(prefers-reduced-motion:reduce){#load{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage" aria-label="3D view of the abstract dog. Drag to orbit, scroll or pinch to zoom, right-drag to pan."></div>
+<div class="cap"><h1>Abstract dog</h1><p>Drag to orbit, scroll or pinch to zoom, right-drag or two fingers to pan.</p></div>
+<div id="load"><div><span id="lt">Loading the dog…</span><i><b id="lb"></b></i></div></div>
+<div id="err" role="alert"></div>
+<div class="bar" role="toolbar" aria-label="Viewer controls">
+  <button id="play" aria-pressed="true">Walking</button>
+  <label class="sp" for="spd">Speed <input id="spd" type="range" min="0.25" max="2" step="0.05" value="1"></label>
+  <button id="spin" aria-pressed="false">Turntable</button>
+  <button id="reset">Reset view</button>
+</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+const $=id=>document.getElementById(id);
+const stage=$('stage');
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.0;
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+stage.appendChild(renderer.domElement);
+
+const scene=new THREE.Scene();
+const pmrem=new THREE.PMREMGenerator(renderer);
+scene.environment=pmrem.fromScene(new RoomEnvironment(),0.04).texture;
+
+const camera=new THREE.PerspectiveCamera(32,1,0.01,100);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true; controls.dampingFactor=0.08;
+controls.maxPolarAngle=Math.PI*0.495;
+
+const key=new THREE.DirectionalLight(0xffffff,1.6);
+key.castShadow=true; key.shadow.mapSize.set(2048,2048); key.shadow.bias=-0.0004; key.shadow.normalBias=0.02;
+scene.add(key, new THREE.HemisphereLight(0xffffff,0x8a857e,0.35));
+
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.ShadowMaterial({opacity:0.22}));
+ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
+
+// perforation: a tiling circle pattern used as alpha
+function holes(){
+  const c=document.createElement('canvas'); c.width=c.height=64; const g=c.getContext('2d');
+  g.fillStyle='#fff'; g.fillRect(0,0,64,64); g.fillStyle='#000'; g.beginPath(); g.arc(32,32,17,0,Math.PI*2); g.fill();
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(26,26); t.anisotropy=8; return t;
+}
+const M={
+  'dog white plastic':new THREE.MeshPhysicalMaterial({color:0xe6e3dd,roughness:0.36,clearcoat:0.25,clearcoatRoughness:0.4}),
+  'dog orange plastic':new THREE.MeshPhysicalMaterial({color:0xd9561a,roughness:0.42,clearcoat:0.2,clearcoatRoughness:0.45}),
+  'dog grey metal':new THREE.MeshPhysicalMaterial({color:0xc9cbcf,metalness:1,roughness:0.28}),
+  'dog black gloss':new THREE.MeshPhysicalMaterial({color:0x050506,roughness:0.12,clearcoat:1,clearcoatRoughness:0.08}),
+  'Dog Perforated Chrome':new THREE.MeshPhysicalMaterial({color:0xbfc1c5,metalness:1,roughness:0.3,alphaMap:holes(),alphaTest:0.5,side:THREE.DoubleSide})
+};
+const PART={"rl knee strap hub":"dog grey metal","body drum":"Dog Perforated Chrome","rr shin front":"dog orange plastic","rr shin back":"dog orange plastic","rr shin heel plate":"dog orange plastic","rr shin collar":"dog grey metal","rr shin rail outer":"dog grey metal","rr shin rail inner":"dog grey metal","rr thigh side panel":"dog white plastic","rr thigh back panel":"dog white plastic","rr thigh rivet 1":"dog white plastic","rr thigh rivet 2":"dog white plastic","rr thigh rivet 3":"dog white plastic","rr thigh rivet 4":"dog white plastic","rr thigh rivet 5":"dog white plastic","rr knee ball":"dog white plastic","rr knee boss":"dog grey metal","rr knee screw":"dog grey metal","rr knee axle":"dog grey metal","rr knee axle collar":"dog grey metal","rr knee rear cap":"dog white plastic","rr knee strap":"dog white plastic","rr knee panel":"dog white plastic","rr knee strap hub":"dog grey metal","rr knee tray":"dog grey metal","rr knee bracket plate":"dog grey metal","rr knee housing":"dog white plastic","rl thigh side panel":"dog white plastic","rl thigh back panel":"dog white plastic","rl thigh rivet 1":"dog white plastic","rl thigh rivet 2":"dog white plastic","rl thigh rivet 3":"dog white plastic","rl front panel":"dog white plastic","rl thigh liner":"dog white plastic","rl knee ball":"dog white plastic","rl knee boss":"dog grey metal","rl knee screw":"dog grey metal","rl knee axle":"dog grey metal","rl knee axle collar":"dog grey metal","rl knee rear cap":"dog white plastic","rl knee panel":"dog white plastic","rl knee strap":"dog white plastic","rl knee housing":"dog white plastic","rl calf":"dog white plastic","rl hoof":"dog white plastic","rl shin front bar":"dog grey metal","rl shin back bar":"dog grey metal","rl shin rod 1":"dog grey metal","rl shin rod 2":"dog grey metal","ball 01":"dog black gloss","ball 03":"dog black gloss","ball 04":"dog black gloss","ball 05":"dog black gloss","ball 06":"dog black gloss","ball 07":"dog black gloss","ball 08":"dog black gloss","ball 09":"dog black gloss","ball 10":"dog black gloss","ball 11":"dog black gloss","ball 12":"dog black gloss","ball 13":"dog black gloss","ball 14":"dog black gloss","ball 15":"dog black gloss","ball 16":"dog black gloss","ball 17":"dog black gloss","ball 18":"dog black gloss","ball 19":"dog black gloss","ball 20":"dog black gloss","ball 21":"dog black gloss","ball 22":"dog black gloss","ball 23":"dog black gloss","ball 24":"dog black gloss","ball 25":"dog black gloss","ball 26":"dog black gloss","ball 27":"dog black gloss","ball 28":"dog black gloss","ball 29":"dog black gloss","ball 30":"dog black gloss","ball 31":"dog black gloss","ball 32":"dog black gloss","ball 33":"dog black gloss","ball 34":"dog black gloss","ball 35":"dog black gloss","ball 36":"dog black gloss","ball 37":"dog black gloss","ball 38":"dog black gloss","ball 39":"dog black gloss","ball 40":"dog black gloss","ball 41":"dog black gloss","ball 42":"dog black gloss","ball 43":"dog black gloss","ball 44":"dog black gloss","ball 46":"dog black gloss","ball 47":"dog black gloss","ball 48":"dog black gloss","ball 49":"dog black gloss","ball 50":"dog black gloss","ball 51":"dog black gloss","ball 52":"dog black gloss","ball 53":"dog black gloss","ball 54":"dog black gloss","ball 55":"dog black gloss","ball 56":"dog black gloss","ball 57":"dog black gloss","ball 58":"dog black gloss","ball 59":"dog black gloss","ball 60":"dog black gloss","ball 61":"dog black gloss","ball 62":"dog black gloss","ball 63":"dog black gloss","ball 64":"dog black gloss","ball 65":"dog black gloss","ball 66":"dog black gloss","ball 67":"dog black gloss","ball 68":"dog black gloss","ball 69":"dog black gloss","ball 70":"dog black gloss","ball 71":"dog black gloss","ball 72":"dog black gloss","ball 73":"dog black gloss","ball 74":"dog black gloss","ball 75":"dog black gloss","ball 76":"dog black gloss","ball 77":"dog black gloss","ball 78":"dog black gloss","ball 79":"dog black gloss","ball 80":"dog black gloss","ball 81":"dog black gloss","ball 82":"dog black gloss","ball 83":"dog black gloss","ball 84":"dog black gloss","ball 85":"dog black gloss","ball 86":"dog black gloss","ball 87":"dog black gloss","ball 88":"dog black gloss","fr upper bars":"dog grey metal","fr upper strip":"dog grey metal","fr elbow chrome":"dog grey metal","fr elbow white":"dog white plastic","fr shoulder shell":"dog white plastic","fr elbow pad":"dog orange plastic","fr lower leg":"dog grey metal","fr foot":"dog grey metal","fr toe pad":"dog orange plastic","fr shoulder plate":"dog orange plastic","fl rod":"dog grey metal","fl elbow pad":"dog orange plastic","fl foot":"dog white plastic","fl toe":"dog orange plastic","fl knob":"dog orange plastic","fl upper":"dog white plastic","fl knee":"dog white plastic","fl lower leg":"dog white plastic","body chassis":"dog grey metal","body saddle":"dog orange plastic","head front plate":"dog orange plastic","head grille":"Dog Perforated Chrome","head side plate right":"dog orange plastic","head side plate left":"dog orange plastic","head metal":"dog grey metal","tail white":"dog white plastic","tail orange a":"dog orange plastic","tail orange b":"dog orange plastic","tail metal":"dog grey metal","rr hip white":"dog white plastic","rr hip orange":"dog orange plastic","rl hip orange":"dog orange plastic","body side panel left":"dog grey metal","body belly spine":"dog grey metal","body tail end":"dog grey metal","body rear shell":"dog grey metal","body mid shell":"dog grey metal","body shoulder plate right":"dog grey metal","body perforated window right":"Dog Perforated Chrome","body perforated front band":"Dog Perforated Chrome","body front collar":"dog grey metal","body perforated window left":"Dog Perforated Chrome"};
+function materialFor(o){for(let x=o;x;x=x.parent){const m=PART[x.name]||PART[x.name.replace(/_/g,' ')];if(m)return M[m]}return M['dog grey metal']}
+
+let mixer=null, action=null, dog=null, home=null;
+const loader=new GLTFLoader();
+loader.load('abstract-dog-v066-light.glb',gltf=>{
+  dog=gltf.scene;
+  dog.traverse(o=>{if(o.isMesh){o.material=materialFor(o);o.castShadow=true;o.receiveShadow=true}});
+  scene.add(dog);
+  const box=new THREE.Box3().setFromObject(dog), size=box.getSize(new THREE.Vector3()), ctr=box.getCenter(new THREE.Vector3());
+  dog.position.x-=ctr.x; dog.position.z-=ctr.z; dog.position.y-=box.min.y;
+  const r=Math.max(size.x,size.y,size.z);
+  ground.scale.set(r*8,r*8,1);
+  key.position.set(-r*1.2,r*2.2,-r*1.4); key.target.position.set(0,0,0); scene.add(key.target);
+  const s=key.shadow.camera; s.left=s.bottom=-r; s.right=s.top=r; s.near=0.01; s.far=r*6; s.updateProjectionMatrix();
+  controls.target.set(0,size.y*0.45,0);
+  camera.position.set(-r*1.55,r*0.7,-r*1.35); camera.near=r/200; camera.far=r*40; camera.updateProjectionMatrix();
+  controls.minDistance=r*0.35; controls.maxDistance=r*5;
+  home={p:camera.position.clone(),t:controls.target.clone()};
+  if(gltf.animations.length){mixer=new THREE.AnimationMixer(dog);action=mixer.clipAction(gltf.animations[0]);action.play()}
+  const l=$('load'); l.style.opacity=0; setTimeout(()=>l.remove(),450);
+},e=>{if(e.total){const p=e.loaded/e.total;$('lb').style.width=(p*100).toFixed(0)+'%';$('lt').textContent='Loading the dog… '+(e.loaded/1048576).toFixed(1)+' of '+(e.total/1048576).toFixed(1)+' MB'}
+  else $('lt').textContent='Loading the dog… '+(e.loaded/1048576).toFixed(1)+' MB'},
+err=>{$('err').textContent='The model could not be loaded: '+(err&&err.message||err)});
+
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(stage); resize();
+
+let playing=true, speed=1;
+const btn=$('play');
+btn.onclick=()=>{playing=!playing;btn.setAttribute('aria-pressed',playing);btn.textContent=playing?'Walking':'Paused'};
+$('spd').oninput=e=>{speed=+e.target.value};
+const spin=$('spin');
+spin.onclick=()=>{controls.autoRotate=!controls.autoRotate;spin.setAttribute('aria-pressed',controls.autoRotate)};
+controls.autoRotateSpeed=1.2;
+$('reset').onclick=()=>{if(home){camera.position.copy(home.p);controls.target.copy(home.t)}};
+
+const clock=new THREE.Clock();
+renderer.setAnimationLoop(()=>{const dt=clock.getDelta();if(mixer&&playing)mixer.update(dt*speed);controls.update();renderer.render(scene,camera)});
+</script>
+</body>
+</html>
